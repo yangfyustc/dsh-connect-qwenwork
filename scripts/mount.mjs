@@ -74,6 +74,7 @@ const expected = [
 for (const path of expected) {
   if (!routePaths.includes(path)) throw new Error('missing route ' + path)
 }
+if (calls.routes.some((route) => route.auth !== 'required')) throw new Error('every panel route must require authentication')
 
 // The provider must describe itself the way the registry requires.
 const info = calls.adapters[0].adapter.providerInfo('qwenwork')
@@ -98,7 +99,8 @@ const response = {
   writeHead(code) { statusCode = code },
   end(body) { payload = body },
 }
-await statusRoute.handler(request, response)
+const owner = { principal: { kind: 'owner' }, signal: new AbortController().signal }
+await statusRoute.handler(request, response, owner)
 console.log('status HTTP', statusCode, payload.slice(0, 200))
 if (statusCode !== 200) throw new Error('the status route must answer 200 to a loopback request')
 const status = JSON.parse(payload)
@@ -111,6 +113,7 @@ let refusedCode
 await statusRoute.handler(
   { method: 'GET', url: '/plugins/dsh-connect-qwenwork/status', headers: { host: '127.0.0.1:62871', 'sec-fetch-site': 'cross-site' } },
   { writeHead(code) { refusedCode = code }, end() {} },
+  owner,
 )
 console.log('cross-site refusal:', refusedCode)
 if (refusedCode !== 403) throw new Error('a cross-site request must be refused with 403')

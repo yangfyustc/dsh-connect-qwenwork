@@ -1,14 +1,15 @@
 {
   "name": "dsh-connect-qwenwork",
   "displayName": "DSH Connect QwenWork",
-  "version": "0.4.1",
+  "version": "0.4.1-dsh03.1",
   "description": "把千问办公（QwenWork）接入 DeepSeek Harness：浏览器授权自己的账号，进程内回环反代 + 官方 WASM 签名组件，无需 API Key、无需常驻 magpie。",
   "author": "ErkundenSie",
   "license": "MIT",
   "type": "module",
   "main": "./lib/index.js",
   "engines": {
-    "node": "^22.19.0 || >=24.0.0"
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": "^0.3.0-rc.1"
   },
   "exports": {
     ".": "./lib/index.js",
@@ -40,6 +41,7 @@
     "smoke": "node scripts/smoke.mjs",
     "capabilities": "node scripts/capabilities.mjs",
     "mount": "node scripts/mount.mjs",
+    "fence": "node scripts/fence.mjs",
     "runtime": "node scripts/extract-runtime.mjs ./.rt/node_modules"
   },
   "dsh": {
@@ -55,8 +57,8 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-llm": ">=0.1.7-rc.1 <0.3.0-0",
-    "@deepseek-ai/dsh-llm-pi-ai": ">=0.1.7-rc.1 <0.3.0-0",
+    "@deepseek-ai/dsh-llm": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-llm-pi-ai": "^0.3.0-rc.1",
     "@earendil-works/pi-ai": ">=1.0.0-0 <2.0.0"
   },
   "keywords": [
