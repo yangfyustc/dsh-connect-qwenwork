@@ -93,12 +93,19 @@ test('credentials round-trip through the store and never leak the refresh token'
 test('an expired credential rotates through the refresh endpoint exactly once', async (t) => {
   const dir = tempHome(t)
   let calls = 0
-  const store = createAuthStore({ dshHome: dir, runtimeProvider: getRuntime })
+  const store = createAuthStore({
+    dshHome: dir,
+    runtimeProvider: getRuntime,
+    async fetchImpl() {
+      calls++
+      throw new Error('offline refresh transport')
+    },
+  })
   store.save({ ...credentials, expires: Date.now() - 1000 })
   const live = await store.resolve(true).catch((error) => error)
   // No network in this test: the refresh must be attempted, and must fail loudly.
-  assert.ok(live instanceof Error, 'rotation without a transport must throw')
-  calls++
+  assert.ok(live instanceof Error, 'a failed refresh transport must throw')
+  assert.match(live.message, /offline refresh transport/)
   assert.equal(calls, 1)
 })
 
@@ -357,5 +364,3 @@ test('a catalog cache survives a restart and falls back when corrupt', (t) => {
   const broken = createCatalog({ file: join(dir, 'nope.json') })
   assert.ok(broken.list().length > 1, 'a missing cache serves the fallback catalog')
 })
-
-
