@@ -123,6 +123,7 @@
 - **授权已失效：** 在设置页重新点登录，不要手动配 API Key。
 - **模型列表没更新：** 点设置页的「刷新列表」。目录请求失败时会继续用缓存，没有缓存才用内置快照。
 - **一附加图片就报 `pi-ai image input requires the durable attachment service` 或 `Image request width must be a positive integer.`：** 两条都是本插件适配层缺件，不是上游拒绝，也不是「图片」开关没打开——0.4.2 之前没接 DSH 的附件存储，0.4.3 之前没给 pi-ai 的请求图预算，所以图片轮次在 DSH 里就走不下去。升到 0.4.3 后重启 DSH（插件在启动时加载）即可。
+- **图片发出去后模型说「没有看到图片」，或报 `upstream_error`（上游 `400 Error in upstream response`）：** 0.4.5 之前 shim 把图片放在上游 `messages` 里，而千问办公网关只认 `chat_context.imageUrls`，`messages` 必须是纯文本——两种错法都在这条上。0.4.5 起图片统一走 `imageUrls`（data URL 数组，无图时为 `null`），更早轮次的图片换成 `[图片]` 占位。重启 DSH 后生效。
 - **DeepSeek-V4.1-Flash 到输出上限却没有正文或工具调用：** 通常是思考用尽了单次输出预算，不是上下文满了。在消息里指定第一个小步骤，或换个模型。插件不会自动重试或换模型。
 
 ## 隐私与兼容性
@@ -132,4 +133,3 @@
 - 插件不关闭 TLS 校验，也不对公网开监听端口。不支持海外站或企业 VPC；官方客户端或服务接口升级可能影响兼容性。
 
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
-

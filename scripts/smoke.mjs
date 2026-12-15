@@ -145,11 +145,20 @@ const imageMessage = {
 // the shipped store's own guard — a stub that accepts anything cannot notice a
 // route whose request-image budget is missing, which fails every real image turn
 // with "Image request width must be a positive integer."
+//
+// DSH 0.3.0-rc.2 renamed the target's byte field: older releases sent `maxBytes`,
+// newer ones send `maxImageBytes` (the hard cap) and `imageTargetBytes` (the
+// re-encode target). Accept either pair so the same smoke test drives both.
 let requestedTarget
 const imageStore = {
   imageHostPath: () => 'C:\\dsh-home\\attachments\\v1\\sha256-aa\\normalized.png',
   async readImageRequest(ref, target) {
-    for (const [name, value] of [['width', target.width], ['height', target.height], ['maxBytes', target.maxBytes]]) {
+    for (const [name, value] of [
+      ['width', target.width],
+      ['height', target.height],
+      ['maxBytes', target.maxImageBytes ?? target.maxBytes],
+      ['imageTargetBytes', target.imageTargetBytes ?? target.maxBytes],
+    ]) {
       if (!Number.isSafeInteger(value) || value <= 0) throw new Error(`Image request ${name} must be a positive integer.`)
     }
     requestedTarget = target
@@ -201,23 +210,30 @@ const wired = createAdapter({
   mapHostPath: () => 'C:\\execution\\normalized.png',
 })
 const imageText = await imageTurn(wired.adapter)
+// The gateway renders an image only from `chat_context.imageUrls`; an
+// `image_url` part inside `messages` is refused with "Error in upstream
+// response" (HTTP 400). So the wire contract this asserts is: the data URL is
+// in imageUrls, and messages carry no image part at all.
 const imageParts = upstreamBody.messages
   .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
-  .filter((part) => part.type === 'image_url')
+  .filter((part) => part.type === 'image_url' || part.type === 'image')
+const imageUrls = upstreamBody.chat_context.imageUrls
 const handle = upstreamBody.messages
   .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
   .find((part) => part.type === 'text' && part.text.startsWith('Image "pasted.png"'))
 console.log('image turn text:', JSON.stringify(imageText))
-console.log('image parts upstream:', imageParts.length, 'is_vl:', upstreamBody.model_config.is_vl)
+console.log('imageUrls upstream:', JSON.stringify(imageUrls).slice(0, 60), 'message image parts:', imageParts.length)
+console.log('is_vl:', upstreamBody.model_config.is_vl)
 console.log('image request target:', JSON.stringify(requestedTarget))
 console.log('image handle:', JSON.stringify(handle && handle.text).slice(0, 160))
 
 if (imageText !== '你好，世界') throw new Error('the image turn did not stream: ' + JSON.stringify(imageText))
 if (upstreamBody.model_config.is_vl !== true) throw new Error('an image turn must keep the is_vl flag on')
-if (imageParts.length !== 1) throw new Error('expected exactly one image part upstream, got ' + imageParts.length)
-if (!/^data:image\/png;base64,/.test(String(imageParts[0].image_url.url))) throw new Error('the image part must carry a base64 data URL')
+if (!Array.isArray(imageUrls) || imageUrls.length !== 1) throw new Error('the image must reach chat_context.imageUrls once, got ' + JSON.stringify(imageUrls))
+if (!/^data:image\/png;base64,/.test(String(imageUrls[0]))) throw new Error('imageUrls must carry a base64 data URL')
+if (imageParts.length !== 0) throw new Error('messages must stay text-only for the gateway, got ' + imageParts.length + ' image part(s)')
 if (requestedTarget === undefined) throw new Error('the store was never asked for request-image bytes')
-if (!(requestedTarget.width > 0 && requestedTarget.height > 0 && requestedTarget.maxBytes > 0)) throw new Error('the request-image target is not usable: ' + JSON.stringify(requestedTarget))
+if (!(requestedTarget.width > 0 && requestedTarget.height > 0 && (requestedTarget.maxImageBytes ?? requestedTarget.maxBytes) > 0 && (requestedTarget.imageTargetBytes ?? requestedTarget.maxBytes) > 0)) throw new Error('the request-image target is not usable: ' + JSON.stringify(requestedTarget))
 if (handle === undefined) throw new Error('the model-facing image handle is missing')
 if (!handle.text.includes('C:\\\\execution\\\\normalized.png')) throw new Error('the handle did not name the mapped normalized copy: ' + handle.text)
 

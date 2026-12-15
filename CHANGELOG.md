@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.5 (本地修复，尚未进上游 fork)
+
+- **图片终于能被模型"看到"**：0.4.2–0.4.4 让图片走到了 shim，但 shim 把 pi-ai 的 `image_url` content part 原样塞进上游 `messages`，而 QwenWork 网关对这种请求回 `{"code":"400","message":"Error in upstream response"}`（外层 HTTP 200，于是报成 `upstream_error`）。对真网关逐项验证：图片只认 `chat_context.imageUrls`（data URL 数组），`messages` 必须是纯文本；两者放在 `messages` 里或 `imageUrls` 为 `null` 都不出图。
+- `buildRequest` 现在把**最后一条 user 消息**里的图片抽到 `chat_context.imageUrls`，并从所有 `messages` 中去掉图片块；更早轮次里的图片换成 `[图片]` 文本占位，保留那轮的文字。无图时 `imageUrls` 仍是 `null`，与之前完全一致。
+- 实测（真实账号、真实签名、真实网关）：纯文本轮次正常；带 1×1 PNG 的图片轮次回答 `1×1px`，64×64 纯红图回答 `红色`，对照组（`imageUrls: null`）答不出。
+- `scripts/smoke.mjs` 断言改为新契约：`chat_context.imageUrls` 恰好一个 data URL、`messages` 里 0 个图片块、`is_vl` 仍为 true；`test/plugin.test.mjs` 增加两条（图片只走 imageUrls + 旧图占位、纯文本轮次 `imageUrls` 为 null），测试 86 → 88。
+
 ## 0.4.4
 
 - **修掉 `Image request maxImageBytes must be a positive integer.`**：0.4.3 把两个预算写成了配置字段名（`requestImageMaxBytes`），但 `PiAiAdapter` 读的是**已解析**的 profile 字段：单图上限是 `maxImageBytes`，有效上限还要和 `maxRequestImageBytes / requestImageBudgetCount` 的等分值取小。手工拼的 profile 不走配置解析，`maxRequestImageBytes` 和 `requestImageBudgetCount` 都没有，等分值算成 `NaN`，`maxImageBytes` 跟着变 `NaN`，附件存储直接拒。

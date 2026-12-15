@@ -254,6 +254,99 @@ test('the plaintext envelope names the selected model key and its tier', async (
   }
 })
 
+test('an image travels in chat_context.imageUrls and never inside messages', async (t) => {
+  const dir = tempHome(t)
+  const store = createAuthStore({ dshHome: dir, runtimeProvider: getRuntime })
+  store.save({ ...credentials, expires: Date.now() + 3600_000 })
+  const catalog = createCatalog({})
+  let inspected
+  const shim = createShim({
+    store,
+    catalog,
+    runtimeProvider: getRuntime,
+    async signer(input) {
+      inspected = input
+      return { url: '/algo/api/v2/service/pro/sse/agent_chat_generation', headers: {}, body: 'signed-fixture' }
+    },
+    async fetchImpl() {
+      return new Response(
+        frame(chunk({ content: 'ok' }, 'stop')) + done,
+        { status: 200, headers: { 'content-type': 'text/event-stream' } },
+      )
+    },
+  })
+  await shim.ready
+  const last = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+  const older = 'data:image/png;base64,OLDER'
+  try {
+    const response = await fetch(shim.baseUrl() + '/v1/chat/completions', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + shim.secret(), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: 'deepseek-flash',
+        messages: [
+          { role: 'user', content: [{ type: 'text', text: '早先这张' }, { type: 'image_url', image_url: { url: older } }] },
+          { role: 'assistant', content: '看到了一张图' },
+          { role: 'user', content: [{ type: 'text', text: '这张呢' }, { type: 'image_url', image_url: { url: last } }] },
+        ],
+        max_tokens: 64,
+      }),
+    })
+    assert.equal(response.status, 200)
+    await response.text()
+    const body = JSON.parse(inspected.body)
+    // The gateway renders an image only from this field, and refuses a request
+    // whose messages carry an image part.
+    assert.deepEqual(body.chat_context.imageUrls, [last])
+    const parts = body.messages.flatMap((message) => (Array.isArray(message.content) ? message.content : []))
+    assert.equal(parts.filter((part) => part.type === 'image_url' || part.type === 'image').length, 0)
+    assert.equal(body.chat_context.text, '这张呢')
+    assert.equal(body.model_config.is_vl, true)
+    // The older turn keeps its text and marks the image it no longer carries.
+    const olderTexts = parts.filter((part) => part.type === 'text').map((part) => part.text)
+    assert.ok(olderTexts.includes('早先这张'))
+    assert.ok(olderTexts.includes('[图片]'))
+  } finally {
+    shim.close()
+  }
+})
+
+test('a text-only turn still sends imageUrls as null', async (t) => {
+  const dir = tempHome(t)
+  const store = createAuthStore({ dshHome: dir, runtimeProvider: getRuntime })
+  store.save({ ...credentials, expires: Date.now() + 3600_000 })
+  const catalog = createCatalog({})
+  let inspected
+  const shim = createShim({
+    store,
+    catalog,
+    runtimeProvider: getRuntime,
+    async signer(input) {
+      inspected = input
+      return { url: '/algo/api/v2/service/pro/sse/agent_chat_generation', headers: {}, body: 'signed-fixture' }
+    },
+    async fetchImpl() {
+      return new Response(
+        frame(chunk({ content: 'ok' }, 'stop')) + done,
+        { status: 200, headers: { 'content-type': 'text/event-stream' } },
+      )
+    },
+  })
+  await shim.ready
+  try {
+    const response = await fetch(shim.baseUrl() + '/v1/chat/completions', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + shim.secret(), 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'deepseek-flash', messages: [{ role: 'user', content: '你好' }], max_tokens: 64 }),
+    })
+    assert.equal(response.status, 200)
+    await response.text()
+    assert.equal(JSON.parse(inspected.body).chat_context.imageUrls, null)
+  } finally {
+    shim.close()
+  }
+})
+
 test('reasoning is a switch: a level enables it, off leaves it out', async (t) => {
   const dir = tempHome(t)
   const store = createAuthStore({ dshHome: dir, runtimeProvider: getRuntime })
