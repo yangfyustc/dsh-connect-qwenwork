@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.4
+
+- **修掉 `Image request maxImageBytes must be a positive integer.`**：0.4.3 把两个预算写成了配置字段名（`requestImageMaxBytes`），但 `PiAiAdapter` 读的是**已解析**的 profile 字段：单图上限是 `maxImageBytes`，有效上限还要和 `maxRequestImageBytes / requestImageBudgetCount` 的等分值取小。手工拼的 profile 不走配置解析，`maxRequestImageBytes` 和 `requestImageBudgetCount` 都没有，等分值算成 `NaN`，`maxImageBytes` 跟着变 `NaN`，附件存储直接拒。
+- 现在 profile 补齐解析后的字段，取值对齐 llm-pi-ai 的默认：`maxRequestImageBytes` 20 MiB、`requestImageBudgetCount` 20、`maxRequestImages` 50、`imageOffloadCountQuantum` 10、`requestImagePixelBudget` 2048×2048、`maxImageBytes` 1 MiB。实测 `imageRequestTarget` 返回 `{"width":10,"height":10,"maxImageBytes":786432,"imageTargetBytes":786432}`，三个字段都是正整数。
+
 ## 0.4.3
 
 - **图片轮次的第二处缺口**：profile 里少了 `requestImagePixelBudget` / `requestImageMaxBytes`。pi-ai 用这两个预算算每张图的请求版本（`width` / `height` / `maxBytes`），上游附件存储要求三者都是正整数；手工拼出来的 profile 不走 pi-ai 的配置 schema，拿不到 schema 的默认值，于是预算是 `undefined`、`width` 变成 `NaN`，每一轮带图请求都在存储层失败：`Image request width must be a positive integer.`。
@@ -51,4 +56,3 @@
 - 设置页：登录 / 取消 / 退出、积分余额、套餐、模型列表与刷新、签名组件诊断。
 - 思考等级压成千问办公的单一推理开关。
 - 16 个测试覆盖签名链路、错误映射、凭据存储、目录缓存和设置页路由。
-
